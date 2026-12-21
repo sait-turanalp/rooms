@@ -45,7 +45,8 @@ public enum LayoutKind: String, Codable, CaseIterable, Sendable {
 /// Computes tidy window frames with even gaps. Pure geometry in AX space (y down).
 public enum Tiler {
     /// Space between windows and around the edge of the screen (8-pt grid).
-    public static let gap: CGFloat = 16
+    /// mod: settable once at launch (the app reads the `gap` default); 16 otherwise.
+    public nonisolated(unsafe) static var gap: CGFloat = 16
 
     /// `mins`: each window's smallest allowed size (apps like Figma refuse to go
     /// smaller). The layout gives those windows the room they need and shares
