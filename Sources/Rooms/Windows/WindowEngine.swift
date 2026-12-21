@@ -394,6 +394,7 @@ final class WindowEngine {
         var planned = plan(room, in: snap)
         var placements = planned.placements
         var missing = planned.missing
+        let launched = launched.union(Recipes.open(missing))  // mod: room recipes
         // Just-unhidden apps can take a moment to report their windows again.
         let waitingForLaunch = { missing.contains { launched.contains($0.bundleID) } }
         for _ in 0..<(launched.isEmpty ? 5 : 40) where !missing.isEmpty && (!hidden.isEmpty || waitingForLaunch()) {

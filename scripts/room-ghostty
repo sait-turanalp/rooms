@@ -1,0 +1,18 @@
+#!/bin/bash
+# room-ghostty <name> <folder> [command]
+# Opens a Ghostty window in <folder> with ROOM=<name> set, types [command] into it, and fixes
+# the tab title to <name>, which becomes the window title. Use it as a slot's "open" recipe.
+[ $# -ge 2 ] || { sed -n '2,4p' "$0"; exit 2; }
+exec osascript - "$1" "${2/#\~/$HOME}" "${3:-}" <<'EOF'
+on run argv
+  set {theRoom, theDir, theCmd} to {item 1 of argv, item 2 of argv, item 3 of argv}
+  tell application "Ghostty"
+    if theCmd is "" then
+      set w to new window with configuration {initial working directory:theDir, environment variables:{"ROOM=" & theRoom}}
+    else
+      set w to new window with configuration {initial working directory:theDir, environment variables:{"ROOM=" & theRoom}, initial input:theCmd & return}
+    end if
+    set name override of selected tab of w to theRoom
+  end tell
+end run
+EOF

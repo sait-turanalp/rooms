@@ -1,0 +1,27 @@
+#!/bin/bash
+# room-chrome <name> <url> [url...]
+# Opens a Chrome window with these tabs and names it, so a room can find it again:
+# its title becomes "<name> - Google Chrome". Use it as a slot's "open" recipe.
+[ $# -ge 2 ] || { sed -n '2,4p' "$0"; exit 2; }
+# Another recipe may be starting a short-lived second Chrome process (room-webapp's `open -n`);
+# talking to Chrome before it exits fails with "connection invalid" (-609), so wait it out.
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ "$(pgrep -x 'Google Chrome' | wc -l)" -le 1 ] && break; sleep 0.3; done
+exec osascript - "$@" <<'EOF'
+on run argv
+  repeat 5 times
+    try
+      tell application "Google Chrome"
+        set w to make new window
+        set URL of active tab of w to item 2 of argv
+        repeat with i from 3 to count of argv
+          tell w to make new tab with properties {URL:item i of argv}
+        end repeat
+        set active tab index of w to 1
+        set given name of w to item 1 of argv
+      end tell
+      return
+    end try
+    delay 0.5
+  end repeat
+end run
+EOF

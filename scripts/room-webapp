@@ -1,0 +1,29 @@
+#!/bin/bash
+# room-webapp <name> <url>
+# Opens <url> as a Chrome app window (no tabs, no address bar) and names it <name>,
+# which becomes its exact title. Use it as a slot's "open" recipe.
+[ $# -eq 2 ] || { sed -n '2,4p' "$0"; exit 2; }
+origin=$(printf '%s' "$2" | sed -E 's#^(https?://[^/]+).*#\1#')
+open -na "Google Chrome" --args --app="$2"
+# `open -n` starts a short-lived second Chrome process that hands the window to the running one;
+# talking to Chrome before it exits fails with "connection invalid" (-609), so wait it out.
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ "$(pgrep -x 'Google Chrome' | wc -l)" -le 1 ] && break; sleep 0.3; done
+exec osascript - "$1" "$origin" <<'EOF'
+on run argv
+  set {wanted, origin} to {item 1 of argv, item 2 of argv}
+  repeat 30 times
+    try
+      tell application "Google Chrome"
+        repeat with w in windows
+          set n to given name of w
+          if (n is missing value or n is "") and (URL of active tab of w) starts with origin then
+            set given name of w to wanted
+            return
+          end if
+        end repeat
+      end tell
+    end try
+    delay 0.2
+  end repeat
+end run
+EOF

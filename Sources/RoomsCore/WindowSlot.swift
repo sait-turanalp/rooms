@@ -15,6 +15,8 @@ public struct WindowSlot: Codable, Hashable, Sendable {
     public var frame: FractionalFrame
     /// Its place in "My Layout", if the room has one.
     public var cell: GridCell?
+    /// A shell command that opens this window when it isn't open (a room recipe). Optional.
+    public var open: String? = nil
 
     public init(bundleID: String, app: String? = nil, title: String, windowID: UInt32? = nil, display: String? = nil, frame: FractionalFrame) {
         self.bundleID = bundleID
@@ -64,8 +66,9 @@ public enum SlotMatcher {
         pass { slot, win in similar(slot.title, win.title) && !(win.windowID.map(claimed.contains) ?? false) }
         // Browsers change their title with every tab (and window numbers change when they
         // restart), so finally accept any window of the app: a free one first.
-        pass { _, win in win.windowID.map { !claimed.contains($0) } ?? true }
-        pass { _, _ in true }
+        // A slot with a recipe never does: it opens its own window instead.
+        pass { slot, win in slot.open == nil && (win.windowID.map { !claimed.contains($0) } ?? true) }
+        pass { slot, _ in slot.open == nil }
         return result
     }
 
