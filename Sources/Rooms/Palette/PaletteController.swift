@@ -11,6 +11,7 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     var currentRoomID: () -> String? = { nil }
     var willShow: () -> Void = {}
     var onChoose: (Room) -> Void = { _ in }
+    var onDesk: () -> Void = {}  // mod: desk row
     var onSave: (String) -> Void = { _ in }
     /// The selected room changed (nil: nothing to preview).
     var onPreview: (Room?) -> Void = { _ in }
@@ -33,6 +34,7 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     private enum Item {
         case room(Room)
         case save(String)
+        case desk  // mod: the desk row (mod block at the end)
     }
 
     var isVisible: Bool { panel.isVisible }
@@ -211,6 +213,7 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             let all = rooms()
             let matches = Matcher.rank(query, rooms: all, recency: recency()).prefix(maxRows)
             let current = currentRoomID()
+            if let desk = deskRow(query: query, hasRooms: !all.isEmpty, current: current) { items.append(.desk); rows.append(desk) }  // mod: desk row
             for match in matches {
                 let room = match.room
                 let index = rows.count
@@ -258,6 +261,7 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             row.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true
         }
         selected = min(keepSelection, max(items.count - 1, 0))
+        if keepSelection == 0, query.isEmpty, case .desk? = items.first, items.count > 1 { selected = 1 }  // mod: desk row sits above the usual first pick
         refreshSelection()
         resize()
     }
@@ -268,7 +272,7 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         refreshSelection()
     }
 
-    private func move(_ delta: Int) {
+    func move(_ delta: Int) {
         guard !items.isEmpty else { return }
         select((selected + delta + items.count) % items.count)
     }
@@ -310,10 +314,13 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         update(keepSelection: selected)
     }
 
-    private func choose() {
+    func choose() {
         guard selected < items.count else { return }
         let item = items[selected]
         switch item {
+        case .desk:
+            hide()
+            onDesk()
         case .room(let room):
             hide(keepPreview: true)
             onChoose(room)
@@ -381,5 +388,35 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
 
     func windowDidResignKey(_ notification: Notification) {
         hide()
+    }
+
+    // MARK: mod: desk row and ⌥↓ / ⌥↑ (Mods/HoldSwitch.swift)
+
+    /// The desk row's name: the `deskName` default, else "Desk".
+    private static let deskName = UserDefaults.standard.string(forKey: "deskName") ?? "Desk"
+
+    /// Every window visible, no room: on top when nothing is typed, or when the query fits its name.
+    private func deskRow(query: String, hasRooms: Bool, current: String?) -> ResultRow? {
+        let q = Matcher.fold(query).trimmingCharacters(in: .whitespaces)
+        guard hasRooms, q.isEmpty || Matcher.fold(Self.deskName).hasPrefix(q) else { return nil }
+        let symbol = NSImage(systemSymbolName: "macwindow.on.rectangle", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 18, weight: .regular))
+        return ResultRow(title: Self.deskName, detail: "All windows visible · no room", icons: symbol.map { [$0] } ?? [],
+                         accessory: current == nil ? "Current" : nil, interactive: true)
+    }
+
+    /// Opens with the row just below (step 1) or above (step -1) the one you're in selected.
+    func show(step: Int) {
+        show()
+        guard !items.isEmpty else { return }
+        let here = currentRoomID()
+        let at = items.firstIndex {
+            switch $0 {
+            case .desk: return here == nil
+            case .room(let room): return room.id == here
+            case .save: return false
+            }
+        } ?? 0
+        select((at + step + items.count) % items.count)
     }
 }

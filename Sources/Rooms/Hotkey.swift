@@ -32,6 +32,8 @@ final class HotkeyCenter {
     var onRoomKey: ((Int) -> Void)?
     /// Snapping keys, with their index in the list given to `registerSnapKeys`.
     var onSnapKey: ((Int) -> Void)?
+    /// mod: keys registered with `add` under ids 300 and up (Mods/HoldSwitch.swift).
+    var onModKey: ((UInt32) -> Void)?
     private var snapRefs: [EventHotKeyRef] = []
     private(set) var current: Shortcut?
 
@@ -76,7 +78,7 @@ final class HotkeyCenter {
         return refused
     }
 
-    private func add(_ shortcut: Shortcut, id: UInt32) -> EventHotKeyRef? {
+    func add(_ shortcut: Shortcut, id: UInt32) -> EventHotKeyRef? {
         installHandlerIfNeeded()
         var ref: EventHotKeyRef?
         let status = RegisterEventHotKey(shortcut.keyCode, shortcut.modifiers, EventHotKeyID(signature: Self.signature, id: id), GetApplicationEventTarget(), 0, &ref)
@@ -100,6 +102,7 @@ final class HotkeyCenter {
                 if id == 1 { HotkeyCenter.shared.onPress?() }
                 else if (101...109).contains(id) { HotkeyCenter.shared.onRoomKey?(Int(id) - 100) }
                 else if (200...299).contains(id) { HotkeyCenter.shared.onSnapKey?(Int(id) - 200) }
+                else if id >= 300 { HotkeyCenter.shared.onModKey?(id) }  // mod
             }
             return noErr
         }, 1, &spec, nil, &handler)

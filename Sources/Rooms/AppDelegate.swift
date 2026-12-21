@@ -120,6 +120,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         HotkeyCenter.shared.onSnapKey = { [unowned self] i in perform(SnapBinding.all[i].command) }
         registerSnapKeys()
+        palette.onDesk = { [unowned self] in showAll() }  // mod: desk row
+        HoldSwitch.install(palette)  // mod: ⌥↓ / ⌥↑
 
         // Plugging in (or unplugging) a monitor re-lays out the room you're in.
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
