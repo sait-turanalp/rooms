@@ -42,7 +42,7 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     var frame: CGRect? { panel.isVisible ? panel.frame : nil }
 
     private let width: CGFloat = 640
-    private let maxRows = 7
+    private let maxRows = 30  // mod: was 7; the list scrolls now
     private let panel = PalettePanel()
     private let field = NSTextField()
     private let divider = NSBox()
@@ -160,9 +160,9 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 8
-        stack.setViews([fieldRow, divider, list, footer], in: .top)
+        stack.setViews([fieldRow, divider, listScroller, footer], in: .top)  // mod: the list scrolls
         stack.translatesAutoresizingMaskIntoConstraints = false
-        for v in [fieldRow, divider, list, footer] {
+        for v in [fieldRow, divider, listScroller, footer] {
             v.translatesAutoresizingMaskIntoConstraints = false
             v.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
@@ -263,6 +263,7 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             list.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true
         }
+        fitList()  // mod: fixed height, scrolls past it
         selected = min(keepSelection, max(items.count - 1, 0))
         if keepSelection == 0, query.isEmpty, case .desk? = items.first, items.count > 1 { selected = 1 }  // mod: desk row sits above the usual first pick
         refreshSelection()
@@ -290,6 +291,7 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     private func refreshSelection() {
         footerLeft.textColor = .secondaryLabelColor
         for (i, row) in rows.enumerated() { row.isSelected = (i == selected && !items.isEmpty) }
+        scrollSelectionIntoView()  // mod: the list scrolls
         let room: Room? = if selected < items.count, case .room(let r) = items[selected] { r } else { nil }
 
         // The footer names the layout of the selected room; Tab changes it.
@@ -404,7 +406,7 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         guard hasRooms, q.isEmpty || Matcher.fold(Self.deskName).hasPrefix(q) else { return nil }
         let symbol = NSImage(systemSymbolName: "macwindow.on.rectangle", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 18, weight: .regular))
-        return ResultRow(title: Self.deskName, detail: "All windows visible · no room", icons: symbol.map { [$0] } ?? [],
+        return ResultRow(title: Self.deskName, detail: "Everything outside your rooms", icons: symbol.map { [$0] } ?? [],
                          accessory: current == nil ? "Current" : nil, interactive: true)
     }
 
@@ -434,4 +436,90 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         } ?? 0
         select((at + step + items.count) % items.count)
     }
+
+    // MARK: mod: a list of fixed height that scrolls
+
+    private lazy var listScroller: NSScrollView = makeListScroller()
+    private var listHeight: NSLayoutConstraint?
+
+    private func makeListScroller() -> NSScrollView {
+        let document = FlippedView()
+        document.translatesAutoresizingMaskIntoConstraints = false
+        list.translatesAutoresizingMaskIntoConstraints = false
+        document.addSubview(list)
+        let scroller = NSScrollView()
+        scroller.drawsBackground = false
+        scroller.hasVerticalScroller = true
+        scroller.scrollerStyle = .overlay
+        scroller.autohidesScrollers = true
+        scroller.verticalScrollElasticity = .none  // no bounce
+        scroller.automaticallyAdjustsContentInsets = false
+        scroller.documentView = document
+        let clip = scroller.contentView
+        NSLayoutConstraint.activate([
+            document.topAnchor.constraint(equalTo: clip.topAnchor),
+            document.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
+            document.widthAnchor.constraint(equalTo: clip.widthAnchor),
+            list.topAnchor.constraint(equalTo: document.topAnchor),
+            list.leadingAnchor.constraint(equalTo: document.leadingAnchor),
+            list.trailingAnchor.constraint(equalTo: document.trailingAnchor),
+            list.bottomAnchor.constraint(equalTo: document.bottomAnchor),
+        ])
+        let height = scroller.heightAnchor.constraint(equalToConstant: 0)
+        height.isActive = true
+        listHeight = height
+        scroller.wantsLayer = true
+        clip.postsBoundsChangedNotifications = true
+        scroller.postsFrameChangedNotifications = true
+        for (name, object) in [(NSView.boundsDidChangeNotification, clip as NSView), (NSView.frameDidChangeNotification, scroller)] {
+            NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updateListFade() }
+            }
+        }
+        return scroller
+    }
+
+    /// Four rows and half of the fifth show; the cut row says there's more below.
+    private func fitList() {
+        let row: CGFloat = 48, gap = list.spacing
+        let content = rows.isEmpty ? 0 : CGFloat(rows.count) * row + CGFloat(rows.count - 1) * gap
+        listHeight?.constant = min(content, 4 * (row + gap) + row / 2)
+        guard listScroller.contentView.bounds.origin != .zero else { return }  // scrolling flashes the scroller
+        listScroller.contentView.scroll(to: .zero)
+        listScroller.reflectScrolledClipView(listScroller.contentView)
+    }
+
+    private func scrollSelectionIntoView() {
+        guard selected < rows.count, !items.isEmpty else { return }
+        stack.layoutSubtreeIfNeeded()
+        rows[selected].scrollToVisible(rows[selected].bounds)
+        updateListFade()
+    }
+
+    /// Fades the edge where more rows hide: the bottom while there's more below, the top once scrolled.
+    private func updateListFade() {
+        guard let layer = listScroller.layer else { return }
+        let clip = listScroller.contentView
+        let content = clip.documentView?.frame.height ?? 0
+        let above = clip.bounds.minY > 1, below = clip.bounds.maxY < content - 1
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        guard above || below else { layer.mask = nil; return }
+        let mask = layer.mask as? CAGradientLayer ?? CAGradientLayer()
+        let top: CGFloat = listScroller.isFlipped ? 0 : 1
+        mask.startPoint = CGPoint(x: 0.5, y: top)
+        mask.endPoint = CGPoint(x: 0.5, y: 1 - top)
+        let edge = NSNumber(value: Double(min(40 / max(clip.bounds.height, 1), 0.3)))
+        mask.colors = [above ? NSColor.clear.cgColor : NSColor.black.cgColor, NSColor.black.cgColor,
+                       NSColor.black.cgColor, below ? NSColor.clear.cgColor : NSColor.black.cgColor]
+        mask.locations = [0, edge, NSNumber(value: 1 - edge.doubleValue), 1]
+        mask.frame = layer.bounds
+        layer.mask = mask
+    }
+}
+
+/// Top-down coordinates, so a short list sits at the top of its scroll view.
+private final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
 }
