@@ -22,10 +22,10 @@ extension AppDelegate {
             if let id = Self.previousRoomID, let room = rooms.first(where: { $0.id == id }) {
                 inTurn { await self.walk(into: room) }
             } else {
-                showAll()
+                showDesk()
             }
         case "desk":
-            showAll()
+            showDesk()
         default:
             Log.file("rooms://: unknown command \(url.host ?? "")")
         }

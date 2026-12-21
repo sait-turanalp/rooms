@@ -42,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         reloadRooms()
         setUpStatusItem()
         TabMemory.start()  // mod: room tab memory
+        if let gap = defaults.object(forKey: "gap") as? Double, (0...32).contains(gap) { Tiler.gap = gap }  // mod: window gap
 
         palette.rooms = { [unowned self] in rooms }
         palette.loadError = { [unowned self] in loadError }
@@ -120,7 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         HotkeyCenter.shared.onSnapKey = { [unowned self] i in perform(SnapBinding.all[i].command) }
         registerSnapKeys()
-        palette.onDesk = { [unowned self] in showAll() }  // mod: desk row
+        palette.onDesk = { [unowned self] in showDesk() }  // mod: desk row
         HoldSwitch.install(palette)  // mod: ⌥↓ / ⌥↑
 
         // Plugging in (or unplugging) a monitor re-lays out the room you're in.
@@ -666,6 +667,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         inTurn { [unowned self] in
             engine.restoreEverything()
             if currentRoomID != nil { Self.previousRoomID = currentRoomID }  // mod: rooms://back
+            currentRoomID = nil
+            updateStatusTitle()
+        }
+    }
+
+    /// mod: the desk row and rooms://desk. Like Show Everything, but rooms' windows stay parked (Mods/Desk.swift).
+    func showDesk() {
+        inTurn { [unowned self] in
+            engine.restoreDesk(keeping: rooms)
+            if currentRoomID != nil { Self.previousRoomID = currentRoomID }
             currentRoomID = nil
             updateStatusTitle()
         }

@@ -672,7 +672,7 @@ final class WindowEngine {
     // MARK: Resting
 
     @discardableResult
-    private func park(_ win: LiveWindow, screens: [ScreenInfo]) -> Bool {
+    func park(_ win: LiveWindow, screens: [ScreenInfo]) -> Bool {
         guard let id = win.windowID else { return false }
         if ledger.entries[id] == nil {
             // Write the way back before moving anything.
@@ -688,7 +688,7 @@ final class WindowEngine {
 
     /// Puts a parked window back. Its entry is only forgotten once the window is
     /// really there: an app that's busy for a moment keeps its way back for next time.
-    private func unpark(_ win: LiveWindow) {
+    func unpark(_ win: LiveWindow) {
         guard let id = win.windowID, let entry = ledger.entries[id], entry.bundleID == win.bundleID else { return }
         // The display it was parked from may be gone: come back to one that's connected.
         let target = Geometry.keptOnScreen(entry.savedFrame, screens: ScreenInfo.all().map(\.frame))
@@ -728,7 +728,7 @@ final class WindowEngine {
     }
 
     /// Unhides an app, falling back to Accessibility when the standard call is refused.
-    private func show(_ app: NSRunningApplication) {
+    func show(_ app: NSRunningApplication) {
         if !app.unhide() { AX.setBool(AX.app(app.processIdentifier), kAXHiddenAttribute, false) }
     }
 
@@ -743,7 +743,7 @@ final class WindowEngine {
     }
 
     @discardableResult
-    private func saveLedger() -> Bool {
+    func saveLedger() -> Bool {
         do {
             try ledger.save()
             return true
