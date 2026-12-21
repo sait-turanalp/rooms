@@ -26,7 +26,7 @@ enum Recipes {
     }
 
     /// Recipe errors go to ~/Library/Logs/Rooms/recipes.log, next to the main log.
-    private static func errorLog() -> FileHandle? {
+    static func errorLog() -> FileHandle? {
         let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Rooms/recipes.log")
         if !FileManager.default.fileExists(atPath: url.path) { FileManager.default.createFile(atPath: url.path, contents: nil) }
         let handle = try? FileHandle(forWritingTo: url)

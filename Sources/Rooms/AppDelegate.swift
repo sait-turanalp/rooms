@@ -41,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         installEditMenu()
         reloadRooms()
         setUpStatusItem()
+        TabMemory.start()  // mod: room tab memory
 
         palette.rooms = { [unowned self] in rooms }
         palette.loadError = { [unowned self] in loadError }

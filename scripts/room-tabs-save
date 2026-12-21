@@ -1,0 +1,39 @@
+#!/bin/bash
+# room-tabs-save
+# Saves the tabs of every named Chrome window (the ones room-chrome and room-webapp open) to
+# ~/Library/Application Support/Rooms/tabs/<name>.txt: one URL per line, the active tab marked "*".
+# Those recipes reopen a closed window from this file. Rooms runs it every minute (`tabSaver` default).
+pgrep -xq 'Google Chrome' || exit 0  # never start Chrome just to save
+dir="$HOME/Library/Application Support/Rooms/tabs"
+mkdir -p "$dir"
+osascript <<'EOF' |
+if application "Google Chrome" is running then
+  set out to ""
+  set sep to tab -- inside the tell block, "tab" means Chrome's tab class
+  with timeout of 10 seconds
+    tell application "Google Chrome"
+      repeat with w in windows
+        set n to given name of w
+        if n is not missing value and n is not "" then
+          set entry to n & sep & (active tab index of w)
+          repeat with t in tabs of w
+            set entry to entry & sep & (URL of t)
+          end repeat
+          set out to out & entry & linefeed
+        end if
+      end repeat
+    end tell
+  end timeout
+  return out
+end if
+EOF
+while IFS=$'\t' read -r -a f; do
+  [ ${#f[@]} -ge 3 ] || continue
+  file="$dir/${f[0]//\//-}.txt"
+  for ((i = 2; i < ${#f[@]}; i++)); do
+    [ $((i - 1)) -eq "${f[1]}" ] && printf '*'
+    printf '%s\n' "${f[i]}"
+  done > "$file.tmp"
+  # Rewrite only when the tabs changed; mv keeps a reader from ever seeing half a file.
+  if cmp -s "$file.tmp" "$file"; then rm "$file.tmp"; else mv "$file.tmp" "$file"; fi
+done

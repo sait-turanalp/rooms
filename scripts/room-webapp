@@ -2,9 +2,16 @@
 # room-webapp <name> <url>
 # Opens <url> as a Chrome app window (no tabs, no address bar) and names it <name>,
 # which becomes its exact title. Use it as a slot's "open" recipe.
-[ $# -eq 2 ] || { sed -n '2,4p' "$0"; exit 2; }
-origin=$(printf '%s' "$2" | sed -E 's#^(https?://[^/]+).*#\1#')
-open -na "Google Chrome" --args --app="$2"
+# If room-tabs-save kept the page it was on (same site), that page opens instead of <url>.
+[ $# -eq 2 ] || { sed -n '2,5p' "$0"; exit 2; }
+url=$2
+origin=$(printf '%s' "$url" | sed -E 's#^(https?://[^/]+).*#\1#')
+saved="$HOME/Library/Application Support/Rooms/tabs/${1//\//-}.txt"
+if [ -s "$saved" ]; then
+  last=$(sed 's/^\*//' "$saved" | head -1)
+  case $last in "$origin"/*) url=$last ;; esac
+fi
+open -na "Google Chrome" --args --app="$url"
 # `open -n` starts a short-lived second Chrome process that hands the window to the running one;
 # talking to Chrome before it exits fails with "connection invalid" (-609), so wait it out.
 for _ in 1 2 3 4 5 6 7 8 9 10; do [ "$(pgrep -x 'Google Chrome' | wc -l)" -le 1 ] && break; sleep 0.3; done
