@@ -24,7 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var recovered = false
     private var iconCache: [String: NSImage] = [:]
     private let defaults = UserDefaults.standard
-    private var rooms: [Room] = []
+    private(set) var rooms: [Room] = []
     private var loadError: String?
 
     private var currentRoomID: String? {
@@ -169,7 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// Runs `work` after whatever window work is already under way.
-    private func inTurn(_ work: @escaping @MainActor () async -> Void) {
+    func inTurn(_ work: @escaping @MainActor () async -> Void) {
         let previous = windowWork
         windowWork = Task { @MainActor in
             await previous?.value
@@ -187,7 +187,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Rooms
 
-    private func reloadRooms() {
+    func reloadRooms() {
         do {
             rooms = try RoomStore.loadOrSeed(at: RoomStore.defaultURL, seed: { [] })
             loadError = nil
@@ -198,7 +198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func walk(into room: Room) async {
+    func walk(into room: Room) async {
         // A room with nothing in it yet (the starter rooms) would hide every app and
         // show nothing: choose its windows instead.
         if room.windows.isEmpty, room.apps.isEmpty {
@@ -359,6 +359,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func markCurrent(_ room: Room) {
+        if currentRoomID != room.id { Self.previousRoomID = currentRoomID }  // mod: rooms://back
         currentRoomID = room.id
         var r = recency
         r[room.id] = Date()
@@ -657,10 +658,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         inTurn { await self.walk(into: room) }
     }
 
-    @objc private func showAll() {
+    @objc func showAll() {
         // In turn, so a switch queued before it can't mark its room current afterwards.
         inTurn { [unowned self] in
             engine.restoreEverything()
+            if currentRoomID != nil { Self.previousRoomID = currentRoomID }  // mod: rooms://back
             currentRoomID = nil
             updateStatusTitle()
         }
