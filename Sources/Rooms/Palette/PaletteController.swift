@@ -63,6 +63,7 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     func toggle() { isVisible ? hide() : show() }
 
     func show() {
+        mouseAtShow = NSEvent.mouseLocation
         willShow()
         field.stringValue = ""
         update()
@@ -91,6 +92,7 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
 
     private var isClosing = false
+    private var mouseAtShow: NSPoint?
 
     /// Asks for the selected room's preview again (e.g. once the desk has been read).
     func refreshPreview() {
@@ -255,7 +257,8 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         }
 
         for (i, row) in rows.enumerated() {
-            row.onHover = { [weak self] in self?.select(i) }
+            // A panel opening under a resting cursor isn't a hover: only a mouse that moved picks a row.
+            row.onHover = { [weak self] in if NSEvent.mouseLocation != self?.mouseAtShow { self?.select(i) } }
             row.onClick = { [weak self] in self?.select(i); self?.choose() }
             list.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true
