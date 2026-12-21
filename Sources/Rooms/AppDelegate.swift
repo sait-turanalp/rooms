@@ -124,6 +124,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         palette.onDesk = { [unowned self] in showDesk() }  // mod: desk row
         palette.onPreviewDesk = { [unowned self] in showDeskPreview() }  // mod: desk row
         HoldSwitch.install(palette)  // mod: ⌥↓ / ⌥↑
+        SplitHandle.shared.run(  // mod: split handle between a room's windows
+            windows: { [unowned self] in rooms.first { $0.id == currentRoomID }.map { engine.openWindows(of: $0) } ?? [] },
+            minimum: { [unowned self] in engine.minimumSize(for: $0) },
+            remember: { [unowned self] in if let room = rooms.first(where: { $0.id == currentRoomID }) { rememberArrangement(of: room, quietly: true) } })
 
         // Plugging in (or unplugging) a monitor re-lays out the room you're in.
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
@@ -467,7 +471,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Remembers how the room's windows are arranged right now (⌘S in the palette, or
     /// the menu): the closest layout, tidied, or your own arrangement exactly.
-    private func rememberArrangement(of room: Room) {
+    private func rememberArrangement(of room: Room, quietly: Bool = false) {  // mod: quietly (split handle)
         guard AX.isTrusted else { askForAccessibility(reason: "to see how your windows are arranged."); return }
         let windows = engine.openWindows(of: room)
         guard !windows.isEmpty else {
@@ -481,7 +485,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         do {
             try RoomStore.save(all, to: RoomStore.defaultURL)
             rooms = all
-            toast.show("\(room.name) · arrangement remembered", detail: layoutPhrase(reading) + " on this display")
+            if !quietly { toast.show("\(room.name) · arrangement remembered", detail: layoutPhrase(reading) + " on this display") }
         } catch {
             alert("Couldn't save the arrangement", error.localizedDescription)
         }
