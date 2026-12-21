@@ -17,6 +17,17 @@ enum HoldSwitch {
             guard id == 300 || id == 301 else { return }
             step(palette, id == 300 ? 1 : -1)
         }
+        // Once the palette is open its text field gets the keys, not the hot key: catch them there.
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let code = Int(event.keyCode)
+            guard event.modifierFlags.contains(.option), code == kVK_DownArrow || code == kVK_UpArrow else { return event }
+            let handled = MainActor.assumeIsolated {
+                guard palette.isVisible else { return false }
+                step(palette, code == kVK_DownArrow ? 1 : -1)
+                return true
+            }
+            return handled ? nil : event
+        }
     }
 
     private static func step(_ palette: PaletteController, _ delta: Int) {
