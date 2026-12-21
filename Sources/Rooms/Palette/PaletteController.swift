@@ -221,7 +221,7 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
                 let count = room.windows.isEmpty
                     ? (room.apps.isEmpty ? "No apps yet" : (room.apps.count == 1 ? "1 app" : "\(room.apps.count) apps"))
                     : (room.windows.count == 1 ? "1 window" : "\(room.windows.count) windows")
-                let detail = [room.kind, count].compactMap { $0 }.joined(separator: " · ")
+                let detail = [room.kind, count, agentStatus(room)].compactMap { $0 }.joined(separator: " · ")  // mod: agent status
                 var bundles: [String] = []
                 for id in room.windows.map(\.bundleID) + room.apps.map(\.bundleID) where !bundles.contains(id) { bundles.append(id) }
                 items.append(.room(room))
@@ -403,6 +403,18 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             .withSymbolConfiguration(.init(pointSize: 18, weight: .regular))
         return ResultRow(title: Self.deskName, detail: "All windows visible · no room", icons: symbol.map { [$0] } ?? [],
                          accessory: current == nil ? "Current" : nil, interactive: true)
+    }
+
+    /// The room agent's state, one line its hooks write to Application Support/Rooms/status/<room name>.
+    /// Older than 12 hours means the agent is gone, so nothing is shown.
+    private func agentStatus(_ room: Room) -> String? {
+        let path = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Rooms/status/\(room.name.replacingOccurrences(of: "/", with: "-"))").path
+        guard let date = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date,
+              date.timeIntervalSinceNow > -12 * 3600,
+              let line = (try? String(contentsOfFile: path, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !line.isEmpty else { return nil }
+        return line
     }
 
     /// Opens with the row just below (step 1) or above (step -1) the one you're in selected.
