@@ -34,3 +34,18 @@ enum Recipes {
         return handle
     }
 }
+
+extension WindowEngine {
+    /// Learning an arrangement (Remember, the split handle) rebuilds a room's slots from its live
+    /// windows. A slot that had a recipe keeps it, and keeps its own name rather than the live
+    /// title ("Kod docs", not "Kod docs - Google Chrome"), so it still finds and opens its window.
+    func recipesSurvive(_ room: Room, windows wins: [LiveWindow], order: [Int], into learned: inout [WindowSlot]) {
+        let slotOfWindow = Dictionary(SlotMatcher.assign(slots: room.windows, windows: wins.map(\.info), claimed: claimedWindows(room))
+            .map { ($0.value, $0.key) }, uniquingKeysWith: { first, _ in first })
+        for k in learned.indices where k < order.count {
+            guard let s = slotOfWindow[order[k]], let recipe = room.windows[s].open else { continue }
+            learned[k].open = recipe
+            learned[k].title = room.windows[s].title
+        }
+    }
+}

@@ -132,6 +132,7 @@ final class WindowEngine {
             matchedSlots.contains(index) ? nil : slot
         }
         var learned = slots(for: ordered)
+        recipesSurvive(room, windows: wins, order: keepOrder ? Array(wins.indices) : reading.order, into: &learned)  // mod
         if reading.kind == .mine, let cells = reading.cells, cells.count == learned.count {
             for i in learned.indices { learned[i].cell = cells[i] }   // `order` is unchanged for .mine
         }
