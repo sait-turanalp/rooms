@@ -199,28 +199,30 @@ private final class CardView: NSView {
             return d
         })
         dots.spacing = 8
-        let app = NSTextField(labelWithString: card.title)
-        app.font = .systemFont(ofSize: 13, weight: .semibold)
-        app.textColor = .labelColor
-        app.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let windowTitle = NSTextField(labelWithString: card.subtitle.isEmpty ? "" : "—  \(card.subtitle)")
-        windowTitle.font = .systemFont(ofSize: 13)
-        windowTitle.textColor = .secondaryLabelColor
-        windowTitle.lineBreakMode = .byTruncatingTail
-        windowTitle.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-        for label in [app, windowTitle] { label.setContentHuggingPriority(.defaultHigh, for: .horizontal) }
-        let titleBar = NSStackView(views: [dots, app, windowTitle, spacer])
-        titleBar.spacing = 12
+        // mod: like a macOS 26 window: one centered title and no rule under it. The title is the window's
+        // own name without the app suffix some apps add ("Okuma - Google Chrome" → "Okuma"); the icon
+        // already says which app, so the app's name shows only when the window has none.
+        let name = NSTextField(labelWithString: windowName(card.subtitle, app: card.title))
+        name.font = .systemFont(ofSize: 13, weight: .semibold)
+        name.textColor = .secondaryLabelColor
+        name.alignment = .center
+        name.lineBreakMode = .byTruncatingTail
+        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        name.translatesAutoresizingMaskIntoConstraints = false
+        let titleBar = NSStackView(views: [dots, NSView()])
         titleBar.alignment = .centerY
         titleBar.edgeInsets = NSEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
         titleBar.translatesAutoresizingMaskIntoConstraints = false
-        let rule = NSBox()
-        rule.boxType = .separator
-        rule.translatesAutoresizingMaskIntoConstraints = false
         addSubview(titleBar)
-        addSubview(rule)
+        addSubview(name)
+        let centered = name.centerXAnchor.constraint(equalTo: centerXAnchor)
+        centered.priority = .defaultHigh  // a narrow card shifts it right of the dots instead
+        NSLayoutConstraint.activate([
+            centered,
+            name.centerYAnchor.constraint(equalTo: titleBar.centerYAnchor),
+            name.leadingAnchor.constraint(greaterThanOrEqualTo: dots.trailingAnchor, constant: 12),
+            name.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -16),
+        ])
 
         icon.imageScaling = .scaleProportionallyUpOrDown
         icon.translatesAutoresizingMaskIntoConstraints = false
@@ -234,9 +236,6 @@ private final class CardView: NSView {
             titleBar.leadingAnchor.constraint(equalTo: leadingAnchor),
             titleBar.trailingAnchor.constraint(equalTo: trailingAnchor),
             titleBar.heightAnchor.constraint(equalToConstant: 40),
-            rule.topAnchor.constraint(equalTo: titleBar.bottomAnchor),
-            rule.leadingAnchor.constraint(equalTo: leadingAnchor),
-            rule.trailingAnchor.constraint(equalTo: trailingAnchor),
             iconWidth, iconHeight,
             icon.centerXAnchor.constraint(equalTo: centerXAnchor),
             iconCenterY,
@@ -267,4 +266,13 @@ private final class CardView: NSView {
         }
         return (lo + hi) / 2
     }
+}
+
+/// mod: "Okuma - Google Chrome" → "Okuma"; an untitled window shows its app's name.
+private func windowName(_ title: String, app: String) -> String {
+    var name = title
+    for separator in [" - ", " — ", " – "] where name.hasSuffix(separator + app) {
+        name = String(name.dropLast(separator.count + app.count))
+    }
+    return name.isEmpty ? app : name
 }
