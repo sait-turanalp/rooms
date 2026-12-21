@@ -122,6 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         HotkeyCenter.shared.onSnapKey = { [unowned self] i in perform(SnapBinding.all[i].command) }
         registerSnapKeys()
         palette.onDesk = { [unowned self] in showDesk() }  // mod: desk row
+        palette.onPreviewDesk = { [unowned self] in showDeskPreview() }  // mod: desk row
         HoldSwitch.install(palette)  // mod: ⌥↓ / ⌥↑
 
         // Plugging in (or unplugging) a monitor re-lays out the room you're in.
@@ -337,6 +338,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 subtitle: p.window.title
             )
         }, avoiding: palette.frame)
+    }
+
+    /// mod: the desk row's preview: the windows outside rooms, where the desk will show them (Mods/Desk.swift).
+    private func showDeskPreview() {
+        guard let snap = paletteSnapshot else { preview.hide(); return }
+        let cards = engine.deskLayout(in: snap.windows, rooms: rooms).suffix(12).map { win, rect in
+            LayoutPreview.Card(id: win.windowID.map { String($0) } ?? "\(win.bundleID)|\(win.title)", rect: rect,
+                               icon: icon(for: win.bundleID), title: win.app.localizedName ?? "", subtitle: win.title)
+        }
+        if cards.isEmpty { preview.hide() } else { preview.show(Array(cards), avoiding: palette.frame) }
     }
 
     private func setLayout(_ kind: LayoutKind, for room: Room) {

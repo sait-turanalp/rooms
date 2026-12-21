@@ -12,6 +12,7 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     var willShow: () -> Void = {}
     var onChoose: (Room) -> Void = { _ in }
     var onDesk: () -> Void = {}  // mod: desk row
+    var onPreviewDesk: () -> Void = {}  // mod: desk row preview
     var onSave: (String) -> Void = { _ in }
     /// The selected room changed (nil: nothing to preview).
     var onPreview: (Room?) -> Void = { _ in }
@@ -96,8 +97,9 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
 
     /// Asks for the selected room's preview again (e.g. once the desk has been read).
     func refreshPreview() {
-        guard panel.isVisible, selected < items.count, case .room(let room) = items[selected] else { return }
-        onPreview(room)
+        guard panel.isVisible, selected < items.count else { return }
+        if case .room(let room) = items[selected] { onPreview(room) }
+        if case .desk = items[selected] { onPreviewDesk() }  // mod: desk row preview
     }
 
     // MARK: Building
@@ -161,6 +163,7 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         stack.alignment = .leading
         stack.spacing = 8
         stack.setViews([fieldRow, divider, listScroller, footer], in: .top)  // mod: the list scrolls
+        footer.isHidden = true  // mod: shown only while it has a message (say)
         stack.translatesAutoresizingMaskIntoConstraints = false
         for v in [fieldRow, divider, listScroller, footer] {
             v.translatesAutoresizingMaskIntoConstraints = false
@@ -285,25 +288,15 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     private func delete(_ room: Room) {
         onDelete(room)
         update(keepSelection: max(0, selected - 1))
-        footerLeft.stringValue = "Deleted “\(room.name)”. Its windows stay open.    ⌘Z Undo"
+        say("Deleted “\(room.name)”. Its windows stay open.    ⌘Z Undo")  // mod: footer only for messages
     }
 
     private func refreshSelection() {
-        footerLeft.textColor = .secondaryLabelColor
         for (i, row) in rows.enumerated() { row.isSelected = (i == selected && !items.isEmpty) }
         scrollSelectionIntoView()  // mod: the list scrolls
         let room: Room? = if selected < items.count, case .room(let r) = items[selected] { r } else { nil }
-
-        // The footer names the layout of the selected room; Tab changes it.
-        if let room, !room.windows.isEmpty {
-            footerLeft.stringValue = "Here: \(layoutFor(room).title)    ⇥ Layout    ⌘S Remember mine    ⌘1–9 Key"
-        } else if let id = currentRoomID(), let current = rooms().first(where: { $0.id == id }) {
-            footerLeft.stringValue = "In \(current.name)"
-        } else {
-            let count = rooms().count
-            footerLeft.stringValue = count == 1 ? "1 room" : "\(count) rooms"
-        }
-        onPreview(room)
+        // mod: no footer hints (Spotlight-simple); the desk row previews the desk.
+        if selected < items.count, case .desk = items[selected] { onPreviewDesk() } else { onPreview(room) }
     }
 
     /// Tab / Shift-Tab: try the next layout on the selected room, live.
@@ -311,12 +304,13 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         guard selected < items.count, case .room(let room) = items[selected], !room.windows.isEmpty else { return }
         guard let kind = nextLayout(room, forward) else {
             // Say so, rather than Tab seeming to do nothing.
-            footerLeft.stringValue = "Only one layout fits these windows on this screen."
+            say("Only one layout fits these windows on this screen.")  // mod
             NSSound.beep()
             return
         }
         onLayoutChange(room, kind)
         update(keepSelection: selected)
+        say(kind.title)  // mod: Tab names the layout it switched to
     }
 
     func choose() {
@@ -437,6 +431,24 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         select((at + step + items.count) % items.count)
     }
 
+    // MARK: mod: a footer that shows only for messages
+
+    private var sayCount = 0
+
+    /// Shows a short message under the list for a few seconds, then the footer folds away again.
+    private func say(_ text: String) {
+        footerLeft.stringValue = text
+        footerLeft.superview?.isHidden = false
+        resize()
+        sayCount += 1
+        let mine = sayCount
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self, sayCount == mine else { return }
+            footerLeft.superview?.isHidden = true
+            resize()
+        }
+    }
+
     // MARK: mod: a list of fixed height that scrolls
 
     private lazy var listScroller: NSScrollView = makeListScroller()
@@ -449,7 +461,7 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         document.addSubview(list)
         let scroller = NSScrollView()
         scroller.drawsBackground = false
-        scroller.hasVerticalScroller = true
+        scroller.hasVerticalScroller = false  // the faded edge says there is more
         scroller.scrollerStyle = .overlay
         scroller.autohidesScrollers = true
         scroller.verticalScrollElasticity = .none  // no bounce
