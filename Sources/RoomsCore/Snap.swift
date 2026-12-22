@@ -34,7 +34,7 @@ public enum SnapAction: String, CaseIterable, Sendable {
     /// Where the window goes. `visible`: the screen's usable area (AX coordinates);
     /// `window`: its current size (only Center uses it); `step`: repeat count for cycling.
     public func rect(in visible: CGRect, window: CGSize = .zero, gap: CGFloat = Tiler.gap, step: Int = 0) -> CGRect {
-        let a = visible.insetBy(dx: gap, dy: gap)
+        let a = Tiler.inset(visible, gap: gap)
         func cols(_ start: Int, _ span: Int, of n: Int) -> (x: CGFloat, w: CGFloat) {
             let unit = (a.width - gap * CGFloat(n - 1)) / CGFloat(n)
             return (a.minX + CGFloat(start) * (unit + gap), unit * CGFloat(span) + gap * CGFloat(span - 1))

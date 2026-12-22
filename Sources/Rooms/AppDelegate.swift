@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setUpStatusItem()
         TabMemory.start()  // mod: room tab memory
         if let gap = defaults.object(forKey: "gap") as? Double, (0...32).contains(gap) { Tiler.gap = gap }  // mod: window gap
+        if let edge = defaults.object(forKey: "edgeGap") as? Double, (0...32).contains(edge) { Tiler.edge = edge }  // mod: gap at the screen's edge
 
         palette.rooms = { [unowned self] in rooms }
         palette.loadError = { [unowned self] in loadError }

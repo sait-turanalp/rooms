@@ -682,7 +682,7 @@ final class WindowEngine {
     private func place(_ win: LiveWindow, at rect: CGRect, within visible: CGRect) {
         move(win, to: rect)
         if let actual = AX.frame(win.element), actual.size != rect.size {
-            let kept = Tiler.clamp(CGRect(origin: rect.origin, size: actual.size), into: visible.insetBy(dx: Tiler.gap, dy: Tiler.gap))
+            let kept = Tiler.clamp(CGRect(origin: rect.origin, size: actual.size), into: Tiler.inset(visible))
             if kept.origin != actual.origin { AX.setPosition(win.element, kept.origin) }
         }
     }

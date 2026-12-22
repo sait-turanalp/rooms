@@ -15,7 +15,7 @@ public enum GridLayout {
     /// Snaps windows to the grid. Nil when they overlap (a cascade or a stack isn't a
     /// grid) or a window is too small to place.
     public static func cells(for frames: [CGRect], in area: CGRect, gap: CGFloat = Tiler.gap) -> [GridCell]? {
-        let a = area.insetBy(dx: gap, dy: gap)
+        let a = Tiler.inset(area, gap: gap)
         guard a.width.isFinite, a.height.isFinite, a.minX.isFinite, a.minY.isFinite,
               a.width > 0, a.height > 0 else { return nil }
         func snap(_ v: CGFloat, _ origin: CGFloat, _ length: CGFloat) -> Int {
@@ -80,7 +80,7 @@ public enum GridLayout {
         guard valid(cells) else {
             return Tiler.frames(count: cells.count, kind: .auto, in: area, gap: gap, mins: mins)
         }
-        let a = area.insetBy(dx: gap, dy: gap)
+        let a = Tiler.inset(area, gap: gap)
         let mins = mins.count == cells.count ? mins : Array(repeating: .zero, count: cells.count)
         let cells = fillHoles ? fillingHoles(cells) : cells
 
@@ -117,7 +117,7 @@ public enum MineLayout {
         let saved = cells.compactMap { $0 }
         guard GridLayout.valid(saved) else { return nil }
         let rects = GridLayout.frames(saved, in: area, mins: mins, fillHoles: false)
-        let safeArea = area.insetBy(dx: Tiler.gap - 1, dy: Tiler.gap - 1)
+        let safeArea = Tiler.inset(area).insetBy(dx: -1, dy: -1)
         return Tiler.isClean(rects, in: safeArea) ? rects : nil
     }
 }

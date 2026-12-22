@@ -47,6 +47,14 @@ public enum Tiler {
     /// Space between windows and around the edge of the screen (8-pt grid).
     /// mod: settable once at launch (the app reads the `gap` default); 16 otherwise.
     public nonisolated(unsafe) static var gap: CGFloat = 16
+    /// mod: space around the edge of the screen, when it differs from `gap`.
+    public nonisolated(unsafe) static var edge: CGFloat?
+
+    /// The part of `area` windows may fill.
+    public static func inset(_ area: CGRect, gap: CGFloat = gap) -> CGRect {
+        let e = edge ?? gap
+        return area.insetBy(dx: e, dy: e)
+    }
 
     /// `mins`: each window's smallest allowed size (apps like Figma refuse to go
     /// smaller). The layout gives those windows the room they need and shares
@@ -54,7 +62,7 @@ public enum Tiler {
     public static func frames(count n: Int, kind: LayoutKind, in area: CGRect, gap: CGFloat = gap, mins: [CGSize] = []) -> [CGRect] {
         guard n > 0 else { return [] }
         let mins = mins.count == n ? mins : Array(repeating: .zero, count: n)
-        let a = area.insetBy(dx: gap, dy: gap)
+        let a = inset(area, gap: gap)
         if kind == .saved || kind == .mine { return Array(repeating: a, count: n) } // callers use the room's own frames or cells
         if kind == .auto { return frames(count: n, kind: autoKind(count: n, in: area, gap: gap, mins: mins), in: area, gap: gap, mins: mins) }
         if kind == .stack { return stack(n, in: a, gap: gap, mins: mins).map { clamp($0, into: a) } }
@@ -171,7 +179,7 @@ public enum Tiler {
     public static func autoKind(count n: Int, in area: CGRect, gap: CGFloat = gap, mins: [CGSize] = []) -> LayoutKind {
         guard n > 1 else { return .focus }
         let mins = mins.count == n ? mins : Array(repeating: .zero, count: n)
-        let a = area.insetBy(dx: gap, dy: gap)
+        let a = inset(area, gap: gap)
         // Every tidy layout gets a turn (one big window with the rest beside it first,
         // a grid first for many windows). Stack, where windows overlap, is the last resort.
         let order: [LayoutKind] = n <= 4 ? [.focus, .columns, .grid] : [.grid, .columns, .focus]
@@ -196,7 +204,7 @@ public enum Tiler {
         case .auto, .stack, .saved, .mine: return true
         default:
             let mins = mins.count == n ? mins : Array(repeating: .zero, count: n)
-            let a = area.insetBy(dx: gap, dy: gap)
+            let a = inset(area, gap: gap)
             return arrangements(n, kind: kind, in: a, gap: gap, mins: mins).contains { works($0, in: a) }
         }
     }

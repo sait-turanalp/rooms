@@ -55,7 +55,7 @@ final class RoomZoom {
         guard room != nil, let id = AX.windowID(window), let frame = AX.frame(window) else { return }
         let screens = ScreenInfo.all()
         guard !screens.isEmpty else { return }
-        let area = screens[Geometry.bestScreen(for: frame, among: screens.map(\.frame)) ?? 0].visible.insetBy(dx: Tiler.gap, dy: Tiler.gap)
+        let area = Tiler.inset(screens[Geometry.bestScreen(for: frame, among: screens.map(\.frame)) ?? 0].visible)
         var pid: pid_t = 0
         AXUIElementGetPid(window, &pid)
         NSRunningApplication(processIdentifier: pid)?.activate()
