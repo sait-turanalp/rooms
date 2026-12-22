@@ -108,7 +108,7 @@ final class LayoutPreview {
         guard animated, !reduceMotion else { tearDown(); return }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, windows] in
             NSAnimationContext.runAnimationGroup({ ctx in
-                ctx.duration = 0.25
+                ctx.duration = 0.18  // mod: quick switch
                 ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0, 0, 1)
                 windows.forEach { $0.animator().alphaValue = 0 }
             }, completionHandler: { MainActor.assumeIsolated { self?.tearDown() } })

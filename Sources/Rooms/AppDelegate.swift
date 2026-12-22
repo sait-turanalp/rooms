@@ -60,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 palette.refreshPreview()
             }
         }
+        engine.inPlace = { [unowned self] in if !palette.isVisible { preview.hide(animated: true) } }  // mod: quick switch
         palette.onChoose = { [unowned self] room in
             let peeked = deskPeek.end()  // mod: desk row
             inTurn {
@@ -245,7 +246,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         paletteSnapshot = nil
         // The windows have moved under the preview; let it fade away.
-        preview.hide(animated: true, delay: 0.05)
+        if report.arranged == nil { preview.hide(animated: true, delay: 0.05) }  // mod: else `engine.inPlace` did
         markCurrent(room)
     }
 

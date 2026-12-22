@@ -29,6 +29,7 @@ final class WindowEngine {
     }
 
     private(set) var ledger = RestLedger.load()
+    private var ledgerIsOnDisk = true  // mod: the last save worked
 
     /// Windows that belong to rooms other than this one (set by the app), so a room
     /// missing its browser window takes a free one before another project's.
@@ -340,6 +341,12 @@ final class WindowEngine {
     /// reorders it within its own app, so each app is brought forward in turn, back to
     /// front, the way you'd click them. Matters for Stack, where windows overlap.
     private func stackFrontToBack(_ placements: [Placement]) async {
+        // mod: side by side, order doesn't show: raise them all at once, without the waits.
+        let overlap = placements.indices.contains { i in placements[..<i].contains { $0.rect.insetBy(dx: 2, dy: 2).intersects(placements[i].rect) } }
+        guard overlap else {
+            for p in placements.reversed() { AX.raise(p.window.element) }
+            return
+        }
         for p in placements.reversed() {
             AX.setBool(AX.app(p.window.app.processIdentifier), kAXFrontmostAttribute, true)
             AX.raise(p.window.element)
@@ -378,10 +385,14 @@ final class WindowEngine {
 
     // MARK: Walk into a room
 
+    /// mod: called once the room looks right, before the last checks.
+    var inPlace: () -> Void = {}
+
     /// `launched`: apps just opened for this room; their windows can take a few
     /// seconds to appear, so wait for them before laying out.
     func arrange(_ room: Room, launched: Set<String> = []) async -> Report {
         let start = Date()
+        var steps = StepClock()  // mod: where a switch's time goes
         var report = Report()
         let roomBundles = Set(room.windows.map(\.bundleID)).union(room.apps.map(\.bundleID))
 
@@ -408,6 +419,7 @@ final class WindowEngine {
         Log.file("Walk into \(room.name): \(snap.windows.count) windows on the desk, \(placements.count) of \(room.windows.count) room windows found; unhid [\(hidden.compactMap(\.localizedName).joined(separator: ", "))]")
         report.missing = missing.map { $0.app ?? $0.bundleID }
 
+        steps.mark("find")
         // 2. Place the room's windows (the room's own windows first: less flicker).
         for p in placements {
             if p.window.isMinimized { AX.setBool(p.window.element, kAXMinimizedAttribute, false) }
@@ -416,11 +428,13 @@ final class WindowEngine {
         report.placed = placements.count
         for p in placements { Recipes.saw(p.window.windowID, for: p.slot) }  // mod: room recipes
 
+        steps.mark("place")
         // 3. Check what each app actually did. Apps like Figma or Outlook refuse to go
         //    below a minimum size; learn it and lay the room out again around it.
         //    A new arrangement can reveal another minimum (a narrower slot), so repeat
         //    until nothing new is learned. Known minimums make this a no-op next time.
         for _ in 0..<3 {
+            if allInPlace(placements) { break }  // mod: nothing to learn, so nothing to wait for
             try? await Task.sleep(for: .milliseconds(120))
             guard await learnMinimums(from: placements) else { break }
             snap = snapshot()
@@ -430,6 +444,7 @@ final class WindowEngine {
             Log.file("  re-laid out around minimum sizes: " + placements.map { "\($0.window.app.localizedName ?? "") \(Int($0.rect.width))×\(Int($0.rect.height))" }.joined(separator: ", "))
         }
 
+        steps.mark("sizes")
         let screens = snap.screens, windows = snap.windows
         let chosenIDs = Set(placements.compactMap(\.window.windowID))
         let chosenElements = placements.map(\.window.element)
@@ -448,19 +463,17 @@ final class WindowEngine {
                 unpark(win)
             }
         }
+        steps.mark("park")
         // 4. Stack the room's windows so the first one ends on top, and make its app
         //    the active one *before* hiding others (the active app can't be hidden).
         await stackFrontToBack(placements)
         if let first = placements.first {
             AX.setBool(first.window.element, kAXMainAttribute, true)
-            if let url = first.window.app.bundleURL {
-                let config = NSWorkspace.OpenConfiguration()
-                config.activates = true
-                _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: config)
-            }
+            first.window.app.activate()  // mod: not waited for; Switcher opens the app again at the end
             AX.setBool(AX.app(first.window.app.processIdentifier), kAXFrontmostAttribute, true)
         }
 
+        steps.mark("front")
         // 5. Hide the apps with nothing in the room. The standard call is sometimes
         //    refused; Accessibility's own "hidden" attribute is the reliable fallback.
         for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular
@@ -476,6 +489,9 @@ final class WindowEngine {
         }
 
         saveLedger()
+
+        steps.mark("hide")
+        inPlace()  // mod: what's left is checking; the preview can go
 
         // 6. Electron apps sometimes apply a frame late or snap back once: verify and
         //    re-apply anything that isn't where it should be.
@@ -502,6 +518,8 @@ final class WindowEngine {
         }
         if cameBack { saveLedger() }
         report.milliseconds = Int(Date().timeIntervalSince(start) * 1000)
+        steps.mark("verify")
+        Log.file("  steps: \(steps.text)")
         let fallback = planned.layoutFallbackReason.map { "; fallback: \($0)" } ?? ""
         Log.file("Arranged \(room.name) (\(planned.effectiveLayout.rawValue)): \(report.placed) placed, \(report.parked) parked, \(report.hiddenApps) apps hidden, re-applied [\(off.joined(separator: ", "))], missing [\(report.missing.joined(separator: ", "))]\(fallback) in \(report.milliseconds) ms")
         for p in placements {
@@ -681,6 +699,8 @@ final class WindowEngine {
         if ledger.entries[id] == nil {
             // Write the way back before moving anything.
             ledger.entries[id] = RestEntry(windowID: id, bundleID: win.bundleID, title: win.title, savedFrame: win.frame)
+        } else if ledgerIsOnDisk, isAway(win, screens: screens) {
+            return true  // mod: parked already, and its way back is saved
         }
         // Do not move a window unless its way back is safely on disk.
         guard saveLedger(), !screens.isEmpty else { return false }
@@ -750,8 +770,10 @@ final class WindowEngine {
     func saveLedger() -> Bool {
         do {
             try ledger.save()
+            ledgerIsOnDisk = true
             return true
         } catch {
+            ledgerIsOnDisk = false
             Log.switcher.error("Could not save resting ledger: \(error.localizedDescription, privacy: .public)")
             return false
         }
