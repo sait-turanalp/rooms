@@ -1,9 +1,7 @@
 import AppKit
 
-/// Keeps parked windows parked. When a full-screen Space comes to the front, macOS decides the screen has
-/// changed and pulls some apps' parked windows (Chrome's) fully onto the desk, wherever they were parked.
-/// It does so once, about 0.6 s in, while the desk is out of sight. Each parked window is therefore watched,
-/// and sent back the moment it is moved, so nothing is there when the desk returns.
+/// Keeps parked windows parked: each one is watched, and sent back the moment something else moves it.
+/// The usual cause, a video going full screen, is stopped before it starts in CalmFullScreen; this is the net.
 @MainActor
 final class ParkWatch {
     static let shared = ParkWatch()
@@ -15,6 +13,8 @@ final class ParkWatch {
     var inTurn: (@escaping @MainActor () async -> Void) -> Void = { _ in }
     /// Whether Rooms still wants this window parked (it has a way back on record).
     var isParked: (CGWindowID) -> Bool = { _ in false }
+
+    var hasParked: Bool { !held.isEmpty }
 
     func hold(_ id: CGWindowID, _ win: LiveWindow, at origin: CGPoint) {
         let pid = win.app.processIdentifier

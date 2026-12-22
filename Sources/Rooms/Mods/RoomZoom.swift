@@ -15,11 +15,9 @@ final class RoomZoom {
     private var fullScreen: AXUIElement?
     private var inTurn: (@escaping @MainActor () async -> Void) -> Void = { _ in }
     private var putRoomBack: () -> Void = {}
-    private var tidyDesk: () -> Void = {}
 
-    func run(inTurn: @escaping (@escaping @MainActor () async -> Void) -> Void, putRoomBack: @escaping () -> Void, tidyDesk: @escaping () -> Void) {
+    func run(inTurn: @escaping (@escaping @MainActor () async -> Void) -> Void, putRoomBack: @escaping () -> Void) {
         self.inTurn = inTurn
-        self.tidyDesk = tidyDesk
         self.putRoomBack = putRoomBack
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.roomMayHaveChanged() }
@@ -107,7 +105,7 @@ final class RoomZoom {
 
     /// Real full screen (⌥-click, ⌃⌘F, a video) disturbs the room; lay it out again once it ends.
     private func spaceChanged() {
-        guard let entered = room else { return deskSpaceChanged() }
+        guard let entered = room else { return }  // on the desk there is no layout to redo
         // The answer is only right once the Space has stopped sliding.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
             guard let self, room == entered else { return }
@@ -115,17 +113,6 @@ final class RoomZoom {
             guard AX.attribute(was, "AXFullScreen") as Bool? != true else { return }  // only swiped away from
             fullScreen = nil
             putRoomBack()
-        }
-    }
-
-    /// On the desk there is no layout to redo, only parked windows that full screen brought back.
-    /// Looked at twice: Chrome sometimes moves them only after the Space has settled.
-    private func deskSpaceChanged() {
-        for wait in [0.8, 2.5] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
-                guard let self, room == nil, fullScreenWindow() == nil else { return }
-                tidyDesk()
-            }
         }
     }
 

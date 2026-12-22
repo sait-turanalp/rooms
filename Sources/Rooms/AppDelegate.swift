@@ -149,7 +149,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         ParkWatch.shared.inTurn = { [unowned self] in inTurn($0) }  // mod: parked windows stay parked
         ParkWatch.shared.isParked = { [unowned self] in engine.ledger.entries[$0] != nil }
-        RoomZoom.shared.run(inTurn: { [unowned self] in inTurn($0) }, putRoomBack: { [unowned self] in putRoomBack() }, tidyDesk: { [unowned self] in tidyDesk() })  // mod: green button
+        RoomZoom.shared.run(inTurn: { [unowned self] in inTurn($0) }, putRoomBack: { [unowned self] in putRoomBack() })  // mod: green button
+        CalmFullScreen.start()  // mod: a video in full screen leaves parked windows alone
 
         // Plugging in (or unplugging) a monitor re-lays out the room you're in.
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
@@ -385,13 +386,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// mod: the palette closed on a peek: put the room you were in back.
     private func endDeskPeek() {
         if deskPeek.end() { putRoomBack() }
-    }
-
-    /// mod: full screen ended while on the desk (Mods/RoomZoom.swift).
-    private func tidyDesk() {
-        inTurn { [unowned self] in
-            if currentRoomID == nil { engine.sendBack(keeping: rooms) }
-        }
     }
 
     /// mod: lays the current room out again, without the toast.
