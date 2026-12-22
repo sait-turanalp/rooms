@@ -702,13 +702,16 @@ final class WindowEngine {
             // Write the way back before moving anything.
             ledger.entries[id] = RestEntry(windowID: id, bundleID: win.bundleID, title: win.title, savedFrame: win.frame)
         } else if ledgerIsOnDisk, isAway(win, screens: screens) {
+            ParkWatch.shared.hold(id, win, at: win.frame.origin)  // mod: watch it (Mods/ParkWatch.swift)
             return true  // mod: parked already, and its way back is saved
         }
         // Do not move a window unless its way back is safely on disk.
         guard saveLedger(), !screens.isEmpty else { return false }
         let i = Geometry.bestScreen(for: win.frame, among: screens.map(\.frame)) ?? 0
         let others = screens.enumerated().filter { $0.offset != i }.map(\.element.frame)
-        AX.setPosition(win.element, Geometry.parkingOrigin(windowSize: win.frame.size, screen: screens[i].visible, otherScreens: others))
+        let origin = Geometry.parkingOrigin(windowSize: win.frame.size, screen: screens[i].visible, otherScreens: others)
+        AX.setPosition(win.element, origin)
+        ParkWatch.shared.hold(id, win, at: origin)  // mod: watch it
         return true
     }
 

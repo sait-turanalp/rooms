@@ -147,6 +147,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             minimum: { [unowned self] in engine.minimumSize(for: $0) },
             remember: { [unowned self] in if let room = rooms.first(where: { $0.id == currentRoomID }) { rememberArrangement(of: room, quietly: true) } })
 
+        ParkWatch.shared.inTurn = { [unowned self] in inTurn($0) }  // mod: parked windows stay parked
+        ParkWatch.shared.isParked = { [unowned self] in engine.ledger.entries[$0] != nil }
         RoomZoom.shared.run(inTurn: { [unowned self] in inTurn($0) }, putRoomBack: { [unowned self] in putRoomBack() }, tidyDesk: { [unowned self] in tidyDesk() })  // mod: green button
 
         // Plugging in (or unplugging) a monitor re-lays out the room you're in.

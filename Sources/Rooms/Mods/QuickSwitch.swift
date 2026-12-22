@@ -13,9 +13,11 @@ extension WindowEngine {
     }
 
     /// Only a sliver of the window shows, on any display: it is still where it was parked.
-    func isAway(_ win: LiveWindow, screens: [ScreenInfo]) -> Bool {
+    func isAway(_ win: LiveWindow, screens: [ScreenInfo]) -> Bool { Self.isAway(win.frame, screens: screens) }
+
+    static func isAway(_ frame: CGRect, screens: [ScreenInfo]) -> Bool {
         screens.allSatisfy { screen in
-            let seen = screen.visible.intersection(win.frame)
+            let seen = screen.visible.intersection(frame)
             return seen.isNull || seen.width <= 2 || seen.height <= 2
         }
     }
