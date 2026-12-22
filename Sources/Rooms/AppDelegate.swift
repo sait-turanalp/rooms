@@ -145,6 +145,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             minimum: { [unowned self] in engine.minimumSize(for: $0) },
             remember: { [unowned self] in if let room = rooms.first(where: { $0.id == currentRoomID }) { rememberArrangement(of: room, quietly: true) } })
 
+        RoomZoom.shared.run(inTurn: { [unowned self] in inTurn($0) }, putRoomBack: { [unowned self] in putRoomBack() })  // mod: green button
+
         // Plugging in (or unplugging) a monitor re-lays out the room you're in.
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         lastScreens = NSScreen.screens.map(\.frame)
@@ -326,6 +328,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             inTurn {
                 // Read the room now, in turn: a switch queued before this may have changed it.
                 guard AX.isTrusted, let room = self.rooms.first(where: { $0.id == self.currentRoomID }), !room.windows.isEmpty else { return }
+                await RoomZoom.shared.leaveFullScreen()  // mod: green button
                 let result = await self.engine.relayout(room)
                 guard result.placed > 0 else { return }
                 self.toast.show("\(room.name) · laid out for \(result.screen)",
@@ -363,7 +366,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// mod: the desk row shows the real desk behind the palette (Mods/DeskPeek.swift). Outside a room it's already there.
     private func showDeskPreview() {
         preview.hide()
-        guard currentRoomID != nil else { return }
+        guard currentRoomID != nil, !RoomZoom.shared.isFullScreen else { return }
         deskPeek.start { [unowned self] in
             SplitHandle.shared.pause()
             inTurn { [unowned self] in
@@ -374,9 +377,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// mod: the palette closed on a peek: put the room you were in back, without the toast.
+    /// mod: the palette closed on a peek: put the room you were in back.
     private func endDeskPeek() {
-        guard deskPeek.end() else { return }
+        if deskPeek.end() { putRoomBack() }
+    }
+
+    /// mod: lays the current room out again, without the toast.
+    private func putRoomBack() {
         inTurn { [unowned self] in
             guard let room = rooms.first(where: { $0.id == currentRoomID }) else { return }
             _ = await Switcher.walk(into: room, engine: engine)
@@ -503,6 +510,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// the menu): the closest layout, tidied, or your own arrangement exactly.
     private func rememberArrangement(of room: Room, quietly: Bool = false) {  // mod: quietly (split handle)
         guard AX.isTrusted else { askForAccessibility(reason: "to see how your windows are arranged."); return }
+        RoomZoom.shared.restoreAll()  // mod: green button
         let windows = engine.openWindows(of: room)
         guard !windows.isEmpty else {
             toast.show("None of \(room.name)'s windows are open", detail: "Open them, arrange them, then remember again")
@@ -720,6 +728,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// mod: the desk row and rooms://desk. Like Show Everything, but rooms' windows stay parked (Mods/Desk.swift).
     func showDesk() {
         inTurn { [unowned self] in
+            await RoomZoom.shared.leaveFullScreen()
             engine.restoreDesk(keeping: rooms)
             if currentRoomID != nil { Self.previousRoomID = currentRoomID }
             currentRoomID = nil

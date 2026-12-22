@@ -414,6 +414,7 @@ final class WindowEngine {
             move(p.window, to: p.rect)
         }
         report.placed = placements.count
+        for p in placements { Recipes.saw(p.window.windowID, for: p.slot) }  // mod: room recipes
 
         // 3. Check what each app actually did. Apps like Figma or Outlook refuse to go
         //    below a minimum size; learn it and lay the room out again around it.
@@ -586,6 +587,8 @@ final class WindowEngine {
         var learned = false
         for p in tooBig {
             guard let actual = AX.frame(p.window.element) else { continue }
+            // mod: a window in (or entering) full screen says nothing about its minimum
+            if ScreenInfo.all().contains(where: { actual.width >= $0.frame.width - 1 }) { continue }
             var m = minimums[p.window.bundleID] ?? .zero
             if actual.width > p.rect.width + 4, actual.width > m.width { m.width = actual.width; learned = true }
             if actual.height > p.rect.height + 4, actual.height > m.height { m.height = actual.height; learned = true }

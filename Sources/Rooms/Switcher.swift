@@ -15,6 +15,7 @@ enum Switcher {
     }
 
     static func walk(into room: Room, engine: WindowEngine) async -> Report {
+        await RoomZoom.shared.leaveFullScreen()  // mod: green button
         var report = Report()
         let ws = NSWorkspace.shared
 

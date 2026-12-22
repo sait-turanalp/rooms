@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import RoomsCore
 
@@ -5,11 +6,29 @@ import RoomsCore
 /// When a walk finds such a slot empty, the command runs and the walk waits for the window
 /// like it waits for an app it just launched. Recipes only ever open windows.
 enum Recipes {
+    /// The window each recipe's slot was last seen in. Accessibility can't see windows in another
+    /// Space (full screen); the window server can, so a window that still exists isn't opened twice.
+    @MainActor private static var lastSeen: [String: CGWindowID] = [:]
+
+    @MainActor static func saw(_ window: CGWindowID?, for slot: WindowSlot) {
+        if let recipe = slot.open, let window { lastSeen[recipe] = window }
+    }
+
+    @MainActor private static func isStillOpen(_ recipe: String) -> Bool {
+        guard let id = lastSeen[recipe],
+              let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]] else { return false }
+        return !info.isEmpty
+    }
+
     /// Starts the recipe of every missing slot that has one. Returns the bundle IDs to wait for.
-    static func open(_ missing: [WindowSlot]) -> Set<String> {
+    @MainActor static func open(_ missing: [WindowSlot]) -> Set<String> {
         var started: Set<String> = []
         for slot in missing {
             guard let command = slot.open, !command.isEmpty else { continue }
+            if isStillOpen(command) {
+                Log.file("  \(slot.app ?? slot.bundleID): window is in another Space, not opened again")
+                continue
+            }
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/bin/zsh")
             process.arguments = ["-lc", command]  // login shell: the user's PATH
