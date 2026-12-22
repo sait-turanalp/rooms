@@ -79,9 +79,11 @@ final class WindowEngine {
                 let isStandard = subrole == kAXStandardWindowSubrole as String
                     || (subrole == kAXDialogSubrole as String && (app.isHidden || minimized || hasMinimizeButton))
                 guard isStandard, let frame = AX.frame(el), frame.width >= 100, frame.height >= 60 else { continue }
+                let title: String = AX.attribute(el, kAXTitleAttribute) ?? ""
                 result.append(LiveWindow(
                     element: el, app: app, bundleID: bundleID, windowID: AX.windowID(el),
-                    title: AX.attribute(el, kAXTitleAttribute) ?? "", frame: frame, isMinimized: minimized
+                    title: bundleID == "com.mitchellh.ghostty" ? TabTitles.title(of: el, shown: title) : title,  // mod: native tabs
+                    frame: frame, isMinimized: minimized
                 ))
             }
         }

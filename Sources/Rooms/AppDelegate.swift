@@ -219,6 +219,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func reloadRooms() {
         do {
             rooms = try RoomStore.loadOrSeed(at: RoomStore.defaultURL, seed: { [] })
+            TabTitles.roomNames = Set(rooms.flatMap(\.windows).filter { $0.open != nil }.map(\.title))  // mod: native tabs
             loadError = nil
             registerRoomKeys()   // rooms.json may have been edited by hand
         } catch {
