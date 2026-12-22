@@ -31,18 +31,4 @@ extension WindowEngine {
         }
         return found
     }
-
-    /// What the desk will look like: the windows outside rooms, a parked one at its way back,
-    /// ordered back to front so the cards overlap as the windows will.
-    func deskLayout(in windows: [LiveWindow], rooms: [Room]) -> [(window: LiveWindow, rect: CGRect)] {
-        let skip = roomWindows(in: windows, rooms: rooms)
-        let screens = ScreenInfo.all().map(\.frame)
-        let order = frontToBackOrder()
-        let rank = { (w: LiveWindow) in w.windowID.flatMap { order[$0] } ?? .max }
-        return windows.enumerated().compactMap { i, win -> (window: LiveWindow, rect: CGRect)? in
-            guard !skip.contains(i), !win.isMinimized else { return nil }
-            let rect = win.windowID.flatMap { ledger.entries[$0]?.savedFrame } ?? win.frame
-            return screens.contains { $0.intersects(rect) } ? (win, rect) : nil
-        }.sorted { rank($0.window) > rank($1.window) }
-    }
 }

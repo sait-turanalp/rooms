@@ -318,7 +318,7 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         let item = items[selected]
         switch item {
         case .desk:
-            hide()
+            hide(keepPreview: true)  // not a cancel: a desk peek must not walk back
             onDesk()
         case .room(let room):
             hide(keepPreview: true)
@@ -386,7 +386,25 @@ final class PaletteController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
+        if keepKey() { return }  // mod: desk peek
         hide()
+    }
+
+    // MARK: mod: desk peek
+
+    private var keyHeldUntil = Date.distantPast
+
+    /// Showing hidden apps makes one of them take the keyboard; for that moment the palette takes it back
+    /// instead of closing. Afterwards a click outside closes it as usual.
+    func holdKey(for seconds: TimeInterval) { keyHeldUntil = Date().addingTimeInterval(seconds) }
+
+    private func keepKey() -> Bool {
+        guard !isClosing, panel.isVisible, Date() < keyHeldUntil else { return false }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, panel.isVisible, !panel.isKeyWindow else { return }
+            panel.makeKeyAndOrderFront(nil)
+        }
+        return true
     }
 
     // MARK: mod: desk row and ⌥↓ / ⌥↑ (Mods/HoldSwitch.swift)

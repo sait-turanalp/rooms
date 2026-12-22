@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let palette = PaletteController()
     private let engine = WindowEngine()
     private let preview = LayoutPreview()
+    private let deskPeek = DeskPeek()  // mod: desk row
     private let toast = Toast()
     private let picker = RoomPicker()
     private let welcome = Welcome()
@@ -59,8 +60,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 palette.refreshPreview()
             }
         }
-        palette.onChoose = { [unowned self] room in inTurn { await self.walk(into: room) } }
-        palette.onSave = { [unowned self] name in openPicker(name: name) }
+        palette.onChoose = { [unowned self] room in
+            let peeked = deskPeek.end()  // mod: desk row
+            inTurn {
+                await self.walk(into: room)
+                if peeked { SplitHandle.shared.reload() }
+            }
+        }
+        palette.onSave = { [unowned self] name in inTurn { self.openPicker(name: name) } }  // mod: in turn, after a desk peek ends
         picker.onDone = { [unowned self] choice in
             inTurn {
                 // Behind the picker, find how small each app lets its window get, so the
@@ -78,7 +85,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                   let template = RoomTemplate.matching(name) else { return }
             picker.suggestAbout(template.about)
         }
-        palette.onPreview = { [unowned self] room in showPreview(for: room) }
+        palette.onPreview = { [unowned self] room in
+            deskPeek.cancelWait()  // mod: desk row
+            showPreview(for: room)
+        }
         palette.onLayoutChange = { [unowned self] room, kind in setLayout(kind, for: room) }
         palette.layoutFor = { [unowned self] room in room.layout(on: engine.activeScreenUUID()) }
         palette.nextLayout = { [unowned self] room, forward in
@@ -93,6 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         palette.onCancel = { [unowned self] in
             preview.hide()
             paletteSnapshot = nil
+            endDeskPeek()  // mod: desk row
         }
 
         palette.shortcutFor = { [unowned self] room in Room.withShortcuts(rooms).first { $0.value.id == room.id }?.key }
@@ -108,7 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         palette.onRemember = { [unowned self] room in
             palette.hide()
-            rememberArrangement(of: room)
+            inTurn { self.rememberArrangement(of: room) }  // mod: in turn, after a desk peek ends
         }
 
         HotkeyCenter.shared.onPress = { [unowned self] in palette.toggle() }
@@ -121,7 +132,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         HotkeyCenter.shared.onSnapKey = { [unowned self] i in perform(SnapBinding.all[i].command) }
         registerSnapKeys()
-        palette.onDesk = { [unowned self] in showDesk() }  // mod: desk row
+        palette.onDesk = { [unowned self] in  // mod: desk row
+            deskPeek.end()
+            preview.hide()
+            paletteSnapshot = nil
+            showDesk()
+        }
         palette.onPreviewDesk = { [unowned self] in showDeskPreview() }  // mod: desk row
         HoldSwitch.install(palette)  // mod: ⌥↓ / ⌥↑
         SplitHandle.shared.run(  // mod: split handle between a room's windows
@@ -344,14 +360,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }, avoiding: palette.frame)
     }
 
-    /// mod: the desk row's preview: the windows outside rooms, where the desk will show them (Mods/Desk.swift).
+    /// mod: the desk row shows the real desk behind the palette (Mods/DeskPeek.swift). Outside a room it's already there.
     private func showDeskPreview() {
-        guard let snap = paletteSnapshot else { preview.hide(); return }
-        let cards = engine.deskLayout(in: snap.windows, rooms: rooms).suffix(12).map { win, rect in
-            LayoutPreview.Card(id: win.windowID.map { String($0) } ?? "\(win.bundleID)|\(win.title)", rect: rect,
-                               icon: icon(for: win.bundleID), title: win.app.localizedName ?? "", subtitle: win.title)
+        preview.hide()
+        guard currentRoomID != nil else { return }
+        deskPeek.start { [unowned self] in
+            SplitHandle.shared.pause()
+            inTurn { [unowned self] in
+                palette.holdKey(for: 2)
+                engine.restoreDesk(keeping: rooms)
+                palette.holdKey(for: 0.6)
+            }
         }
-        if cards.isEmpty { preview.hide() } else { preview.show(Array(cards), avoiding: palette.frame) }
+    }
+
+    /// mod: the palette closed on a peek: put the room you were in back, without the toast.
+    private func endDeskPeek() {
+        guard deskPeek.end() else { return }
+        inTurn { [unowned self] in
+            guard let room = rooms.first(where: { $0.id == currentRoomID }) else { return }
+            _ = await Switcher.walk(into: room, engine: engine)
+            SplitHandle.shared.reload()
+        }
     }
 
     private func setLayout(_ kind: LayoutKind, for room: Room) {

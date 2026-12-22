@@ -59,7 +59,15 @@ final class SplitHandle {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.reload() }
     }
 
-    private func reload() {
+    /// The room's windows are away for a moment (desk peek); `reload()` picks them up again.
+    func pause() {
+        hide()
+        stopWatching()
+        panes = []
+        seams = []
+    }
+
+    func reload() {
         guard room != nil else { return }
         panes = windowsOfRoom().map { win in
             let m = minimumOf(win.bundleID)
