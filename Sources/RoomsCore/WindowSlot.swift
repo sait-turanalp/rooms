@@ -78,7 +78,7 @@ public enum SlotMatcher {
         guard fa.count >= 4, fb.count >= 4 else { return false }
         if fa.contains(fb) || fb.contains(fa) { return true }
         let common = zip(fa, fb).prefix { $0 == $1 }.count
-        return common >= min(12, min(fa.count, fb.count) * 2 / 3)
+        return common >= max(4, min(12, min(fa.count, fb.count) * 2 / 3))  // mod: "Nova" is not "Notebook"
     }
 }
 

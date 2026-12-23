@@ -14,6 +14,13 @@ private let frame = FractionalFrame(x: 0, y: 0, w: 1, h: 1)
     #expect(SlotMatcher.assign(slots: [slot], windows: [stray]) == [0: 0])
 }
 
+@Test func shortNamesSharingTheirFirstLettersStayApart() {
+    var slot = WindowSlot(bundleID: "ghostty", title: "Notebook", frame: FractionalFrame(x: 0, y: 0, w: 1, h: 1))
+    slot.open = "room-ghostty"
+    let other = WindowInfo(bundleID: "ghostty", title: "Nova", windowID: 7)
+    #expect(SlotMatcher.assign(slots: [slot], windows: [other]).isEmpty)
+}
+
 @Test func recipeSlotStillFindsItsNamedWindow() {
     var slot = WindowSlot(bundleID: "chrome", title: "Work links", frame: frame)
     slot.open = "open-it"
