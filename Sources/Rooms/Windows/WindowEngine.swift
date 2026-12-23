@@ -56,9 +56,9 @@ final class WindowEngine {
 
     /// Every normal window of every regular app, including minimized ones and those
     /// of hidden apps (which report the AXDialog subrole while hidden).
-    func inventory() -> [LiveWindow] {
+    func inventory(only bundle: String? = nil) -> [LiveWindow] {  // mod: `only` one app's (Mods/FinderMemory.swift)
         var result: [LiveWindow] = []
-        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular && app != .current {
+        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular && app != .current && (bundle == nil || app.bundleIdentifier == bundle) {
             guard let bundleID = app.bundleIdentifier else { continue }
             let appElement = AX.app(app.processIdentifier)
             var elements = AX.elements(appElement, kAXWindowsAttribute)
@@ -395,6 +395,7 @@ final class WindowEngine {
     func arrange(_ room: Room, launched: Set<String> = []) async -> Report {
         let start = Date()
         var steps = StepClock()  // mod: where a switch's time goes
+        FinderMemory.shared.leave()  // mod: Finder windows stay with their place
         var report = Report()
         let roomBundles = Set(room.windows.map(\.bundleID)).union(room.apps.map(\.bundleID))
 
@@ -458,6 +459,7 @@ final class WindowEngine {
         // 3. Rest everything else. Apps with nothing in the room are hidden whole
         //    (native, instant); other windows of room apps are parked off-screen.
         for win in windows where !isChosen(win) {
+            if FinderMemory.shared.room(of: win) == room.id { unpark(win); continue }  // mod: this room's Finder windows
             if appsWithRoomWindows.contains(win.bundleID) || parkInstead.contains(win.bundleID) {
                 if !win.isMinimized, park(win, screens: screens) { report.parked += 1 }
             } else {
@@ -739,6 +741,7 @@ final class WindowEngine {
 
     /// Puts every parked window back where it was, and optionally shows every app.
     func restoreEverything(showApps: Bool = true) {
+        FinderMemory.shared.leave()  // mod: Finder windows stay with their place
         // Show apps first: a hidden app's windows move more reliably once it's visible.
         if showApps {
             for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular && app.isHidden {
@@ -746,6 +749,7 @@ final class WindowEngine {
             }
         }
         unparkAll()
+        FinderMemory.shared.arrived(at: nil)  // mod: every place's windows are out
     }
 
     /// After a crash or restart (or once Accessibility is allowed): bring back parked

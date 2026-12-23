@@ -148,6 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             remember: { [unowned self] in if let room = rooms.first(where: { $0.id == currentRoomID }) { rememberArrangement(of: room, quietly: true) } })
 
         ParkWatch.shared.inTurn = { [unowned self] in inTurn($0) }  // mod: parked windows stay parked
+        FinderMemory.shared.start(engine, isRoom: { [unowned self] id in rooms.contains { $0.id == id } }, inTurn: { [unowned self] in inTurn($0) })  // mod
         ParkWatch.shared.isParked = { [unowned self] in engine.ledger.entries[$0] != nil }
         RoomZoom.shared.run(inTurn: { [unowned self] in inTurn($0) }, putRoomBack: { [unowned self] in putRoomBack() })  // mod: green button
         CalmFullScreen.start()  // mod: a video in full screen leaves parked windows alone
@@ -252,6 +253,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         paletteSnapshot = nil
         // The windows have moved under the preview; let it fade away.
         if report.arranged == nil { preview.hide(animated: true, delay: 0.05) }  // mod: else `engine.inPlace` did
+        FinderMemory.shared.arrived(at: room.id)  // mod: Finder windows stay with their place
+        FinderMemory.shared.bringForward()
         markCurrent(room)
     }
 
@@ -736,6 +739,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         inTurn { [unowned self] in
             await RoomZoom.shared.leaveFullScreen()
             engine.restoreDesk(keeping: rooms)
+            FinderMemory.shared.bringForward()
             if currentRoomID != nil { Self.previousRoomID = currentRoomID }
             currentRoomID = nil
             updateStatusTitle()

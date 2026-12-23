@@ -6,6 +6,7 @@ import RoomsCore
 /// in the menu still brings back every window, rooms' included.
 extension WindowEngine {
     func restoreDesk(keeping rooms: [Room]) {
+        FinderMemory.shared.leave()
         for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular && app.isHidden {
             show(app)
         }
@@ -13,9 +14,10 @@ extension WindowEngine {
         let roomWindows = roomWindows(in: windows, rooms: rooms)
         let screens = ScreenInfo.all()
         for (i, win) in windows.enumerated() {
-            if roomWindows.contains(i) { _ = park(win, screens: screens) } else { unpark(win) }
+            if roomWindows.contains(i) || FinderMemory.shared.room(of: win) != nil { _ = park(win, screens: screens) } else { unpark(win) }
         }
         _ = saveLedger()
+        FinderMemory.shared.arrived(at: LooseWindows.desk)
         Log.file("Desk: \(roomWindows.count) room windows kept away, the rest shown")
     }
 
